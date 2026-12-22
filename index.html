@@ -1,4 +1,921 @@
-<!doctype html>
-<html lang="ja"><meta charset="utf-8"><title>準備中</title><body><main>準備中</main>
-<!-- app-version:start --><small id="app-version">v1</small><!-- app-version:end -->
-</body></html>
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ロボアーム シミュレーター — 3Dワークスペース</title>
+<link rel="icon" type="image/svg+xml" href="./public/arm.svg">
+<style>
+  @font-face {
+    font-family: 'Noto Serif JP';
+    src: url('./public/brand.woff') format('woff');
+    font-weight: 500;
+    font-display: swap;
+  }
+
+  :root {
+    --bg-window: #161618;
+    --bg-toolbar: #141416;
+    --bg-panel: #1a1a1c;
+    --bg-btn: #262628;
+    --bg-btn-hover: #303034;
+    --line-panel: #222222;
+    --line-track: #333333;
+
+    --ink-primary: #eeeeee;
+    --ink-active: #dddddd;
+    --ink-toolbar: #cccccc;
+    --ink-title: #bbbbbb;
+    --ink-muted: #777777;
+    --ink-white: #ffffff;
+
+    --accent-violet: #753cff;
+    --accent-violet-hover: #8654ff;
+    --accent-pill: #6134ea;
+    --accent-reach: #478dff;
+    --accent-running: #2bb67d;
+    --accent-record: #e02b29;
+
+    --radius-window: 16px;
+    --radius-btn: 10px;
+    --radius-sm: 6px;
+    --radius-pill: 999px;
+
+    --font-serif: "Noto Serif JP", serif;
+    --font-sans: "Roboto", -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", sans-serif;
+    --font-mono: "Roboto Mono", monospace;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
+    background: var(--bg-window);
+    color: var(--ink-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+
+  /* App Shell */
+  .app {
+    display: grid;
+    grid-template-rows: 50px 48px 1fr;
+    height: 100vh;
+    width: 100vw;
+    background: var(--bg-window);
+  }
+
+  /* Top Toolbar */
+  .toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 50px;
+    padding: 0 20px;
+    background: var(--bg-toolbar);
+    border-bottom: 1px solid var(--line-panel);
+    gap: 16px;
+  }
+
+  .toolbar-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .brand-mark {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: var(--accent-violet);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+
+  .brand-name {
+    font-family: var(--font-serif);
+    font-weight: 500;
+    font-size: 16px;
+    letter-spacing: -0.5px;
+    color: var(--ink-white);
+    white-space: nowrap;
+  }
+
+  #app-version { font: 11px var(--font-mono); color: var(--ink-title); }
+
+  .divider-v {
+    width: 1px;
+    height: 18px;
+    background: var(--line-panel);
+    margin: 0 4px;
+  }
+
+  .project-label {
+    font-size: 12px;
+    color: var(--ink-toolbar);
+    white-space: nowrap;
+  }
+
+  /* Scene Switcher */
+  .toolbar-center {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .circle-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: none;
+    background: var(--bg-btn);
+    color: var(--ink-toolbar);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    position: relative;
+    transition: background 150ms ease, transform 120ms ease;
+  }
+
+  .circle-btn:hover {
+    background: var(--bg-btn-hover);
+    color: var(--ink-white);
+  }
+
+  .circle-btn:active {
+    transform: translateY(1px);
+  }
+
+  .circle-btn .dot-accent {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent-violet);
+  }
+
+  .scene-title {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink-white);
+    min-width: 64px;
+    text-align: center;
+  }
+
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+    background: rgba(43, 182, 125, 0.12);
+    border: 1px solid rgba(43, 182, 125, 0.25);
+    font-size: 11px;
+    color: var(--ink-primary);
+    margin-left: 8px;
+  }
+
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent-running);
+  }
+
+  .status-pill.recording {
+    background: rgba(224, 43, 41, 0.14);
+    border-color: rgba(224, 43, 41, 0.35);
+  }
+
+  .status-pill.recording .status-dot {
+    background: var(--accent-record);
+    animation: pulse 1s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+  }
+
+  /* Toolbar Right */
+  .toolbar-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 150ms ease, border-color 150ms ease, transform 120ms ease;
+    white-space: nowrap;
+  }
+
+  .btn:active {
+    transform: translateY(1px);
+  }
+
+  .btn-ghost {
+    background: var(--bg-btn);
+    color: var(--ink-toolbar);
+    border-color: var(--line-panel);
+  }
+
+  .btn-ghost:hover {
+    background: var(--bg-btn-hover);
+    color: var(--ink-white);
+  }
+
+  .btn-primary {
+    background: var(--accent-violet);
+    color: var(--ink-white);
+  }
+
+  .btn-primary:hover {
+    background: var(--accent-violet-hover);
+  }
+
+  /* Mode Tab Bar */
+  .tabbar {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    height: 48px;
+    background: var(--bg-toolbar);
+    border-bottom: 1px solid var(--line-panel);
+    position: relative;
+  }
+
+  .tab-btn {
+    position: relative;
+    background: transparent;
+    border: none;
+    border-right: 1px solid var(--line-panel);
+    color: var(--ink-muted);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: color 180ms ease, background 180ms ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .tab-btn:last-of-type {
+    border-right: none;
+  }
+
+  .tab-btn:hover {
+    color: var(--ink-toolbar);
+    background: rgba(255, 255, 255, 0.02);
+  }
+
+  .tab-btn.active {
+    color: var(--ink-active);
+  }
+
+  .tab-indicator {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 33.3333%;
+    height: 2px;
+    background: var(--ink-white);
+    transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+  }
+
+  /* Main Workspace */
+  .workspace {
+    display: grid;
+    grid-template-columns: 260px 1fr 240px;
+    min-height: 0;
+    height: 100%;
+  }
+
+  /* Side Panels */
+  .panel {
+    background: var(--bg-panel);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    overflow-y: auto;
+  }
+
+  .panel-left {
+    border-right: 1px solid var(--line-panel);
+  }
+
+  .panel-right {
+    border-left: 1px solid var(--line-panel);
+  }
+
+  .panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line-panel);
+  }
+
+  .panel-title {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink-title);
+  }
+
+  .active-pill {
+    font-size: 10px;
+    font-weight: 500;
+    padding: 2px 8px;
+    border-radius: var(--radius-pill);
+    background: var(--accent-pill);
+    color: var(--ink-white);
+  }
+
+  .section-group {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .section-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-white);
+  }
+
+  /* Sliders */
+  .slider-row {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .slider-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+  }
+
+  .slider-name {
+    color: var(--ink-toolbar);
+  }
+
+  .slider-val {
+    font-family: var(--font-mono);
+    color: var(--ink-white);
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--line-track);
+    outline: none;
+    cursor: pointer;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--ink-white);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+    cursor: pointer;
+    transition: transform 120ms ease;
+  }
+
+  input[type="range"]::-webkit-slider-thumb:hover {
+    transform: scale(1.1);
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border: none;
+    border-radius: 50%;
+    background: var(--ink-white);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+    cursor: pointer;
+  }
+
+  /* Control Actions */
+  .action-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .btn-full {
+    width: 100%;
+    height: 34px;
+  }
+
+  .btn-record.is-recording {
+    background: rgba(224, 43, 41, 0.18);
+    border-color: var(--accent-record);
+    color: var(--ink-white);
+  }
+
+  .rec-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent-record);
+  }
+
+  /* Metrics & Telemetry */
+  .metric-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .metric-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+  }
+
+  .metric-label {
+    color: var(--ink-muted);
+  }
+
+  .metric-value {
+    font-family: var(--font-mono);
+    color: var(--ink-white);
+  }
+
+  .joint-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .joint-card {
+    background: var(--bg-window);
+    border: 1px solid var(--line-panel);
+    border-radius: 8px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .joint-name {
+    font-size: 10px;
+    color: var(--ink-muted);
+  }
+
+  .joint-deg {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink-primary);
+  }
+
+  /* Center 3D Viewport */
+  .stage-wrap {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    background: var(--bg-window);
+    overflow: hidden;
+  }
+
+  #sim-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+  }
+
+  #sim-canvas:active {
+    cursor: grabbing;
+  }
+
+  /* Floating Reach Target Label */
+  .reach-tag {
+    position: absolute;
+    pointer-events: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    border-radius: var(--radius-pill);
+    background: rgba(20, 20, 22, 0.82);
+    border: 1px solid rgba(71, 141, 255, 0.5);
+    font-size: 11px;
+    color: var(--ink-white);
+    transform: translate(-50%, -140%);
+    white-space: nowrap;
+    backdrop-filter: blur(4px);
+  }
+
+  .reach-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent-reach);
+    box-shadow: 0 0 8px var(--accent-reach);
+  }
+
+  /* Floating Tool Rail (Right side of Stage) */
+  .tool-rail {
+    position: absolute;
+    right: 20px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px;
+    border-radius: 10px;
+    background: var(--line-panel);
+    border: 1px solid #2b2b2f;
+  }
+
+  .tool-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    border: none;
+    background: var(--bg-btn);
+    color: var(--ink-toolbar);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: background 150ms ease, color 150ms ease;
+  }
+
+  .tool-btn:hover {
+    background: var(--bg-btn-hover);
+    color: var(--ink-white);
+  }
+
+  .tool-btn.active {
+    background: var(--accent-violet);
+    color: var(--ink-white);
+  }
+
+  /* Compact Console Strip */
+  .console-strip {
+    position: absolute;
+    left: 18px;
+    bottom: 16px;
+    max-width: 380px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: rgba(20, 20, 22, 0.85);
+    border: 1px solid var(--line-panel);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--ink-toolbar);
+    backdrop-filter: blur(6px);
+    pointer-events: none;
+  }
+
+  .console-line {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .console-tag {
+    color: var(--accent-running);
+    margin-right: 6px;
+  }
+
+  /* Toast */
+  .toast {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    padding: 10px 16px;
+    border-radius: 10px;
+    background: #1f1f23;
+    border: 1px solid var(--accent-violet);
+    color: var(--ink-white);
+    font-size: 12px;
+    opacity: 0;
+    transform: translateY(8px);
+    pointer-events: none;
+    transition: opacity 200ms ease, transform 200ms ease;
+    z-index: 50;
+  }
+
+  .toast.show {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  /* Icons */
+  svg.icon {
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex-shrink: 0;
+  }
+
+  /* Responsive */
+  @media (max-width: 980px) {
+    .workspace {
+      grid-template-columns: 230px 1fr;
+    }
+    .panel-right {
+      display: none;
+    }
+  }
+
+  @media (max-width: 720px) {
+    html, body {
+      height: auto;
+      overflow: visible;
+    }
+    .app {
+      height: auto;
+      min-height: 100vh;
+      grid-template-rows: 50px 44px auto;
+    }
+    .workspace {
+      grid-template-columns: 1fr;
+      grid-template-rows: 380px auto;
+    }
+    .panel-left {
+      border-right: none;
+      border-top: 1px solid var(--line-panel);
+      order: 2;
+    }
+    .stage-wrap {
+      order: 1;
+      height: 380px;
+    }
+    .project-label, .divider-v, .status-pill {
+      display: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+  #sim-canvas { touch-action: none; }
+  .stage-wrap, .workspace, .app > * { min-width: 0; }
+  .console-strip { max-width: min(380px, 100% - 36px); }
+  .console-line { white-space: normal; }
+  input:focus-visible { outline: 1px solid var(--ink-white); outline-offset: 5px; }
+  @media (max-width: 780px) {
+    .project-label, .divider-v { display: none; }
+  }
+  @media (max-width: 720px) {
+    .tabbar { height: 44px; }
+    .workspace { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 540px) {
+    .toolbar { padding: 0 12px; gap: 6px; }
+    .toolbar-center, .toolbar-left, .toolbar-right { gap: 6px; }
+    .toolbar-right .btn { width: 30px; padding: 0; }
+    .toolbar-right span { display: none; }
+    .tool-rail { right: 8px; }
+  }
+  @media (max-width: 365px) {
+    .brand-name { display: none; }
+  }
+</style>
+<link rel="stylesheet" href="./bundle/fonts.css">
+</head>
+<body>
+
+<div class="app">
+  <!-- Top Toolbar -->
+  <header class="toolbar">
+    <div class="toolbar-left">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 16 16" fill="#ffffff">
+          <rect x="3" y="3" width="10" height="10" rx="2" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+          <rect x="5" y="6" width="2" height="2" fill="#ffffff"/>
+          <rect x="9" y="6" width="2" height="2" fill="#ffffff"/>
+          <rect x="5" y="10" width="6" height="1.5" rx="0.75" fill="#ffffff"/>
+        </svg>
+      </div>
+      <span class="brand-name">ロボアーム</span>
+      <!-- app-version:start --><small id="app-version">v2</small><!-- app-version:end -->
+      <span class="divider-v" aria-hidden="true"></span>
+      <span class="project-label">オブジェクト配置</span>
+    </div>
+
+    <div class="toolbar-center">
+      <button class="circle-btn" id="btn-prev-scene" title="前のシーン" aria-label="前のシーン">
+        <span class="dot-accent"></span>
+      </button>
+      <span class="scene-title" id="scene-title">シーン 1</span>
+      <button class="circle-btn" id="btn-next-scene" title="次のシーン" aria-label="次のシーン">
+        <svg class="icon" viewBox="0 0 24 24"><polyline points="9 6 15 12 9 18"/></svg>
+      </button>
+      <div class="status-pill" id="status-pill">
+        <span class="status-dot"></span>
+        <span id="status-text">稼働中</span>
+      </div>
+    </div>
+
+    <div class="toolbar-right">
+      <button class="btn btn-ghost" id="btn-reset-top" aria-label="リセット" title="初期位置に戻す">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/></svg>
+        <span>リセット</span>
+      </button>
+      <button class="btn btn-primary" id="btn-save" aria-label="保存">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+        <span>保存</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Mode Tab Bar -->
+  <nav class="tabbar" role="tablist" aria-label="シミュレーションモード">
+    <button class="tab-btn active" role="tab" aria-selected="true" data-mode="reach" data-index="0">リーチ</button>
+    <button class="tab-btn" role="tab" aria-selected="false" data-mode="pick" data-index="1">ピック＆プレース</button>
+    <button class="tab-btn" role="tab" aria-selected="false" data-mode="avoid" data-index="2">障害物回避</button>
+    <div class="tab-indicator" id="tab-indicator"></div>
+  </nav>
+
+  <!-- Main Workspace -->
+  <main class="workspace">
+    <!-- Left Control Panel -->
+    <aside class="panel panel-left" aria-label="制御パネル">
+      <div class="panel-header">
+        <span class="panel-title" id="left-mode-title">リーチ</span>
+        <span class="active-pill">Active</span>
+      </div>
+
+      <div class="section-group">
+        <span class="section-label">ターゲット座標</span>
+
+        <div class="slider-row">
+          <div class="slider-meta">
+            <label class="slider-name" for="slider-x">X 位置</label>
+            <span class="slider-val" id="val-x">110.5</span>
+          </div>
+          <input type="range" id="slider-x" min="-140" max="140" step="0.1" value="110.5">
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-meta">
+            <label class="slider-name" for="slider-y">Y 位置</label>
+            <span class="slider-val" id="val-y">30.2</span>
+          </div>
+          <input type="range" id="slider-y" min="-140" max="140" step="0.1" value="30.2">
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-meta">
+            <label class="slider-name" for="slider-z">Z 位置</label>
+            <span class="slider-val" id="val-z">110.5</span>
+          </div>
+          <input type="range" id="slider-z" min="20" max="175" step="0.1" value="110.5">
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-meta">
+            <label class="slider-name" for="slider-grip">グリッパー開閉</label>
+            <span class="slider-val" id="val-grip">0.50</span>
+          </div>
+          <input type="range" id="slider-grip" min="0" max="1" step="0.01" value="0.5">
+        </div>
+      </div>
+
+      <div class="section-group">
+        <span class="section-label">アクション</span>
+        <button class="btn btn-primary btn-full" id="btn-run-demo">
+          <svg class="icon" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          <span id="run-demo-label">自動デモを実行</span>
+        </button>
+        <div class="action-grid">
+          <button class="btn btn-ghost btn-record" id="btn-record">
+            <span class="rec-dot"></span>
+            <span id="record-label">記録</span>
+          </button>
+          <button class="btn btn-ghost" id="btn-grab-apple">
+            <span>リンゴへ移動</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Center 3D Stage -->
+    <section class="stage-wrap" aria-label="3Dロボットアームビューポート">
+      <canvas id="sim-canvas" role="img" aria-label="4軸ロボットアームの3Dシミュレーション画面"></canvas>
+
+      <div class="reach-tag" id="reach-tag">
+        <span class="reach-dot"></span>
+        <span>Reach</span>
+      </div>
+
+      <div class="tool-rail" aria-label="ビューポートツール">
+        <button class="tool-btn active" id="tool-orbit" title="視点リセット (アイソメトリック)" aria-label="アイソメトリック視点">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+        </button>
+        <button class="tool-btn" id="tool-top" title="上面ビュー" aria-label="上面ビュー">
+          <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+        <button class="tool-btn" id="tool-side" title="側面ビュー" aria-label="側面ビュー">
+          <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="3" y1="12" x2="21" y2="12"/></svg>
+        </button>
+        <button class="tool-btn" id="tool-grid" title="グリッド表示切替" aria-label="グリッド表示切替">
+          <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/></svg>
+        </button>
+      </div>
+
+      <div class="console-strip" id="console-strip" aria-live="polite">
+        <div class="console-line"><span class="console-tag">[INFO]</span><span id="log-line-1">シミュレーション稼働中 — ドラッグで視点回転</span></div>
+      </div>
+    </section>
+
+    <!-- Right Metrics Panel -->
+    <aside class="panel panel-right" aria-label="メトリクスと関節角度">
+      <div class="panel-header">
+        <span class="panel-title">メトリクス</span>
+      </div>
+
+      <div class="metric-list">
+        <div class="metric-row">
+          <span class="metric-label">成功率</span>
+          <span class="metric-value" id="m-success">100%</span>
+        </div>
+        <div class="metric-row">
+          <span class="metric-label">平均コスト</span>
+          <span class="metric-value" id="m-cost">0.05</span>
+        </div>
+        <div class="metric-row">
+          <span class="metric-label">最終位置誤差</span>
+          <span class="metric-value" id="m-error">0.04 cm</span>
+        </div>
+        <div class="metric-row">
+          <span class="metric-label">平均経路長</span>
+          <span class="metric-value" id="m-path">0.12 m</span>
+        </div>
+      </div>
+
+      <div class="panel-header" style="margin-top: 4px;">
+        <span class="panel-title">関節角度</span>
+      </div>
+
+      <div class="joint-grid">
+        <div class="joint-card">
+          <span class="joint-name">J1 ベース</span>
+          <span class="joint-deg" id="j1-deg">15.3°</span>
+        </div>
+        <div class="joint-card">
+          <span class="joint-name">J2 ショルダー</span>
+          <span class="joint-deg" id="j2-deg">34.8°</span>
+        </div>
+        <div class="joint-card">
+          <span class="joint-name">J3 エルボー</span>
+          <span class="joint-deg" id="j3-deg">-62.1°</span>
+        </div>
+        <div class="joint-card">
+          <span class="joint-name">J4 リスト</span>
+          <span class="joint-deg" id="j4-deg">27.3°</span>
+        </div>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status">シーンを保存しました</div>
+
+<script type="module" src="./bundle/arm.js"></script>
+</body>
+</html>
